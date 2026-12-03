@@ -6,12 +6,12 @@ from ..common_functions import JSONEncoder, path_relative_to
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_group_crud(net_request_handler, config: dict, added_data=None):
+def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
     """QC-group (folder) CRUD, dispatched from the ``/qc/groups`` route.
 
     Requests (``<mount>`` = the route registered in ``src/endpoints.py`` and
-    passed via ``added_data``; ids come from the URL path, the rest from a JSON
-    request body, nothing from query/GET params):
+    folded into ``event_data['added_data']``; ids come from the URL path, the
+    rest from a JSON request body, nothing from query/GET params):
 
     - ``GET <mount>`` -> `handle_list_groups`: list all groups.
     - ``POST <mount>`` (JSON body: new group) -> `handle_create_group`: add a group.
@@ -20,11 +20,11 @@ def handle_group_crud(net_request_handler, config: dict, added_data=None):
     - ``DELETE <mount>/<id>`` -> `handle_delete_group`: delete a group.
     - ``POST <mount>/<id>/rename`` (JSON body: ``{"new_name": ...}``) -> `handle_rename_group`: rename a group.
 
-    Persistence is delegated to ``config['iface']['db_file']`` (see ``src/db_processors``).
+    Persistence is delegated to ``app_data['iface']['db_file']`` (see ``src/db_processors``).
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
-    db_file = config.get('iface').get('db_file')  # a DBFile instance with CRUD methods
+    WebResponse = app_data.get('iface').get('WebResponse')
+    db_file = app_data.get('iface').get('db_file')  # a DBFile instance with CRUD methods
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -118,10 +118,10 @@ def handle_group_crud(net_request_handler, config: dict, added_data=None):
     method = net_request_handler.command
     path_with_query = net_request_handler.path
     path_parsed = f'{urlparse(path_with_query).path}'
-    # `added_data` is the mount point this handler was registered at (see
-    # src/endpoints.py). Route on the path *below* it: '' for the collection,
-    # '/<id>' for an item, '/<id>/rename' for the rename action.
-    relative = path_relative_to(path_parsed, added_data)
+    # `event_data['added_data']` is the mount point this handler was registered
+    # at (see src/endpoints.py). Route on the path *below* it: '' for the
+    # collection, '/<id>' for an item, '/<id>/rename' for the rename action.
+    relative = path_relative_to(path_parsed, event_data.get('added_data'))
     segments = relative.split('/') if relative is not None else None
 
     renderer = None

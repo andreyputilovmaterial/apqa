@@ -48,7 +48,7 @@ def call(config, method, path, body=None):
         raw = json.dumps(body).encode('utf-8')
     else:
         raw = body
-    resp = handle_qcrule_run(FakeRequest(method, path, raw), config, added_data='/tests/run')
+    resp = handle_qcrule_run(FakeRequest(method, path, raw), {'added_data': '/tests/run'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp.status_code, data
 

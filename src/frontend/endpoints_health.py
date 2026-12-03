@@ -6,22 +6,23 @@ from .common_functions import path_relative_to
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_health(net_request_handler, config: dict, added_data=None):
+def handle_health(net_request_handler, event_data: dict, app_data: dict):
     """Liveness probe, dispatched from the ``/health`` route.
 
     Requests (``<mount>`` = the route registered in ``src/endpoints.py`` and
-    passed via ``added_data``; nothing in the path, query string, or body):
+    folded into ``event_data['added_data']``; nothing in the path, query string,
+    or body):
 
     - ``GET <mount>`` / ``HEAD <mount>`` -> ``{"status": "ok"}`` (self-contained,
       does not touch the project DB; the webserver suppresses the HEAD body).
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
+    WebResponse = app_data.get('iface').get('WebResponse')
 
     method = net_request_handler.command
     path_parsed = f'{urlparse(net_request_handler.path).path}'
 
-    if path_relative_to(path_parsed, added_data) == '':
+    if path_relative_to(path_parsed, event_data.get('added_data')) == '':
         if method in ('GET',):
             return WebResponse(
                 status_code=200,

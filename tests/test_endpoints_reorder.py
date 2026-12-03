@@ -43,7 +43,7 @@ def call(config, method='POST', path='/qc/reorder', body=None):
         raw = json.dumps(body).encode('utf-8')
     else:
         raw = body
-    resp = handle_reorder(FakeRequest(method, path, raw), config, added_data='/qc/reorder')
+    resp = handle_reorder(FakeRequest(method, path, raw), {'added_data': '/qc/reorder'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp.status_code, data
 

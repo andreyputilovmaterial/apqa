@@ -26,7 +26,7 @@ def make_config():
 
 
 def call(config, method, path):
-    resp = handle_functionality(FakeRequest(method, path), config, added_data='/functionality')
+    resp = handle_functionality(FakeRequest(method, path), {'added_data': '/functionality'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp, data
 

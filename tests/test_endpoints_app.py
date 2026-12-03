@@ -38,7 +38,7 @@ def make_config():
 
 
 def call(config, method, path):
-    resp = handle_app(FakeRequest(method, path), config, added_data='/app')
+    resp = handle_app(FakeRequest(method, path), {'added_data': '/app'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp, data
 

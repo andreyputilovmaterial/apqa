@@ -11,7 +11,7 @@ from .icon import make_icon
 
 
 
-def render_block_banner_config(config):
+def render_block_banner_config(app_data):
     return f'''
 <div class="banner-global-folder-props">
 </div>
@@ -52,8 +52,8 @@ def render_block_header_project(project, db_path):
 '''
 
 
-def render_block_html_page_navigatation_block(pagename,config):
-    banner_apqauiapp_folders_config = render_block_banner_config(config)
+def render_block_html_page_navigatation_block(pagename,app_data):
+    banner_apqauiapp_folders_config = render_block_banner_config(app_data)
     nav = render_block_header_nav()
     return f'''
 <div class="apqaui-html-page-header-outer">
@@ -66,8 +66,8 @@ def render_block_html_page_navigatation_block(pagename,config):
 '''
 
 
-def render_block_html_page_home_navigatation_block(config, project, db_path):
-    banner_apqauiapp_folders_config = render_block_banner_config(config)
+def render_block_html_page_home_navigatation_block(app_data, project, db_path):
+    banner_apqauiapp_folders_config = render_block_banner_config(app_data)
     nav = render_block_header_nav(include_project_settings=True)
     project_block = render_block_header_project(project, db_path)
     return f'''
@@ -99,14 +99,14 @@ def check_query_string_flag(net_request_handler,param_name):
         return not not flag
 
 
-def make_default_assets_list(config):
+def make_default_assets_list(app_data):
     return [
         ('icon',(make_icon(),),),
-        ('meta',('apqa:datetime-process-started',config.get("time_start"),)),
-        ('meta',('apqa:script-name',config.get("script_name"),)),
-        ('meta',('apqa:script-version',config.get("credentials:version"),)),
-        ('meta',('app:author',config.get("credentials:name"),)),
-        ('meta',('app:version',config.get("credentials:version"),)),
+        ('meta',('apqa:datetime-process-started',app_data.get("time_start"),)),
+        ('meta',('apqa:script-name',app_data.get("script_name"),)),
+        ('meta',('apqa:script-version',app_data.get("credentials:version"),)),
+        ('meta',('app:author',app_data.get("credentials:name"),)),
+        ('meta',('app:version',app_data.get("credentials:version"),)),
         ('meta',('keywords','apqa',)),
         ('css-link',('/assets/vendorlibs/fonts/ibm-plex-sans/css/ibm-plex-sans-all.css',),),
         ('css-link',('/assets/vendorlibs/fonts/ibm-plex-mono/css/ibm-plex-mono-all.css',),),
@@ -115,11 +115,11 @@ def make_default_assets_list(config):
     ]
 
 
-def render_page_home(net_request_handler, config: dict,added_data=None):
-    WebResponse = config.get('iface').get('WebResponse')
-    year = config.get("credentials:year")
+def render_page_home(net_request_handler, event_data: dict, app_data: dict):
+    WebResponse = app_data.get('iface').get('WebResponse')
+    year = app_data.get("credentials:year")
 
-    db_file = config.get('iface', {}).get('db_file')
+    db_file = app_data.get('iface', {}).get('db_file')
     project = None
     if db_file is not None:
         try:
@@ -132,21 +132,21 @@ def render_page_home(net_request_handler, config: dict,added_data=None):
     page_h1 = f'Manage QC rule list'
 
     # Prefer the DBFile instance's resolved path (the single source of truth,
-    # also served by GET /qc/project) and only fall back to the raw config
+    # also served by GET /qc/project) and only fall back to the raw app_data
     # value, so the header never shows a different path form than the API.
     db_path = ''
     if db_file is not None:
         db_path = f'{getattr(db_file, "resource_path", "")}'
     if not db_path:
-        db_path = config.get('db_file') or ''
+        db_path = app_data.get('db_file') or ''
 
     page_body = make_html(
         title = title,
-        header_block = render_block_html_page_home_navigatation_block(config, project, db_path),
+        header_block = render_block_html_page_home_navigatation_block(app_data, project, db_path),
         footer_block = f'@AP 2026-{html.escape(year)}',
         h1 = page_h1,
         assets = [] + \
-            make_default_assets_list(config) + \
+            make_default_assets_list(app_data) + \
             [
                 ('tag-any',('script',{'type':'importmap'},'{ "imports": { "vue": "./assets/vendorlibs/vue.js" } }',),),
                 # ('js-link',('/assets/vendorlibs/vue.js',),),
@@ -154,7 +154,7 @@ def render_page_home(net_request_handler, config: dict,added_data=None):
             ],
         body_css_classes= ['apqaui','apqaui-page-home','ui-embed' if check_query_string_flag(net_request_handler,'embed') else '','apqaui-page-header-narrow',],
         banners = [
-            # render_block_banner_config(config),
+            # render_block_banner_config(app_data),
         ],
         sections = ['<div class="container"><div id="ui_app"></div></div>'],
     )
@@ -168,27 +168,27 @@ def render_page_home(net_request_handler, config: dict,added_data=None):
 
 
 
-def render_page_version(net_request_handler, config: dict,added_data=None):
-    WebResponse = config.get('iface').get('WebResponse')
-    version = config.get("credentials:version")
+def render_page_version(net_request_handler, event_data: dict, app_data: dict):
+    WebResponse = app_data.get('iface').get('WebResponse')
+    version = app_data.get("credentials:version")
     version = f'{version}'.strip()
-    year = config.get("credentials:year")
+    year = app_data.get("credentials:year")
 
     title = f'git ui - version'
     page_h1 = f'Version'
 
     page_body = make_html(
         title = title,
-        header_block = render_block_html_page_navigatation_block(pagename='Version', config=config),
+        header_block = render_block_html_page_navigatation_block(pagename='Version', app_data=app_data),
         footer_block = f'@AP 2026-{html.escape(year)}',
         h1 = page_h1,
         assets = [] + \
-            make_default_assets_list(config) + \
+            make_default_assets_list(app_data) + \
             [
             ],
         body_css_classes= ['apqaui','apqaui-page-version','gitui-embed' if check_query_string_flag(net_request_handler,'embed') else '',],
         banners = [
-            # render_block_banner_config(config),
+            # render_block_banner_config(app_data),
         ],
         sections = [f'<div class="container"><span>Version: <span class="version-string">{version}</span></span></div>'],
     )
@@ -202,28 +202,28 @@ def render_page_version(net_request_handler, config: dict,added_data=None):
 
 
 
-def render_page_about(net_request_handler, config: dict,added_data=None):
-    WebResponse = config.get('iface').get('WebResponse')
-    version = config.get("credentials:version")
+def render_page_about(net_request_handler, event_data: dict, app_data: dict):
+    WebResponse = app_data.get('iface').get('WebResponse')
+    version = app_data.get("credentials:version")
     version = f'{version}'.strip()
-    year = config.get("credentials:year")
-    myname = config.get("credentials:name")
+    year = app_data.get("credentials:year")
+    myname = app_data.get("credentials:name")
 
     title = f'git ui - about'
     page_h1 = f'About'
 
     page_body = make_html(
         title = title,
-        header_block = render_block_html_page_navigatation_block(pagename='About', config=config),
+        header_block = render_block_html_page_navigatation_block(pagename='About', app_data=app_data),
         footer_block = f'@AP 2026-{html.escape(year)}',
         h1 = page_h1,
         assets = [] + \
-            make_default_assets_list(config) + \
+            make_default_assets_list(app_data) + \
             [
             ],
         body_css_classes= ['apqaui','apqaui-page-about','gitui-embed' if check_query_string_flag(net_request_handler,'embed') else '',],
         banners = [
-            # render_block_banner_config(config),
+            # render_block_banner_config(app_data),
         ],
         sections = [
             f'''
@@ -251,12 +251,12 @@ def render_page_about(net_request_handler, config: dict,added_data=None):
 
 
 
-def render_page_help(net_request_handler, config: dict,added_data=None):
-    WebResponse = config.get('iface').get('WebResponse')
-    version = config.get("credentials:version")
+def render_page_help(net_request_handler, event_data: dict, app_data: dict):
+    WebResponse = app_data.get('iface').get('WebResponse')
+    version = app_data.get("credentials:version")
     version = f'{version}'.strip()
-    year = config.get("credentials:year")
-    myname = config.get("credentials:name")
+    year = app_data.get("credentials:year")
+    myname = app_data.get("credentials:name")
 
     title = f'git ui - help'
     page_h1 = f'Help'
@@ -334,18 +334,18 @@ try {
 
     page_body = make_html(
         title = title,
-        header_block = render_block_html_page_navigatation_block(pagename='Help', config=config),
+        header_block = render_block_html_page_navigatation_block(pagename='Help', app_data=app_data),
         footer_block = f'@AP 2026-{html.escape(year)}',
         h1 = page_h1,
         assets = [] + \
-            make_default_assets_list(config) + \
+            make_default_assets_list(app_data) + \
             [
         ('js-link',('/assets/vendorlibs/marked.js',),),
         ('js-link',('/assets/vendorlibs/dompurify.js',),),
             ],
         body_css_classes= ['apqaui','apqaui-page-help','gitui-embed' if check_query_string_flag(net_request_handler,'embed') else '',],
         banners = [
-            # render_block_banner_config(config),
+            # render_block_banner_config(app_data),
         ],
         sections = [
             block_main_section,
@@ -359,8 +359,8 @@ try {
         headers = [],
     )
 
-def render_page_test(net_request_handler, config: dict,added_data=None):
-    WebResponse = config.get('iface').get('WebResponse')
+def render_page_test(net_request_handler, event_data: dict, app_data: dict):
+    WebResponse = app_data.get('iface').get('WebResponse')
     page_body = '''
 <!doctype html>
 <html>

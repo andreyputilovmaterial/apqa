@@ -6,19 +6,20 @@ from .common_functions import JSONEncoder, path_relative_to
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_cmdlets(net_request_handler, config: dict, added_data=None):
+def handle_cmdlets(net_request_handler, event_data: dict, app_data: dict):
     """Cmdlet/op editor metadata, dispatched from the ``/cmdlets`` route.
 
     Requests (``<mount>`` = the route registered in ``src/endpoints.py`` and
-    passed via ``added_data``; all GET, nothing in the path or query string):
+    folded into ``event_data['added_data']``; all GET, nothing in the path or
+    query string):
 
     - ``GET <mount>/metadata`` -> `handle_metadata`: return cmdlet/op editor metadata.
 
-    ``handle_metadata`` delegates to ``config['iface']['get_cmdlet_metadata']``
+    ``handle_metadata`` delegates to ``app_data['iface']['get_cmdlet_metadata']``
     (``src/cmdlets/meta.py``).
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
+    WebResponse = app_data.get('iface').get('WebResponse')
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -29,7 +30,7 @@ def handle_cmdlets(net_request_handler, config: dict, added_data=None):
         )
 
     def handle_metadata():
-        get_cmdlet_metadata = (config.get('iface') or {}).get('get_cmdlet_metadata')
+        get_cmdlet_metadata = (app_data.get('iface') or {}).get('get_cmdlet_metadata')
         if not callable(get_cmdlet_metadata):
             return json_response(404, {'error': 'cmdlet metadata is not available'})
         return json_response(200, get_cmdlet_metadata())
@@ -37,7 +38,7 @@ def handle_cmdlets(net_request_handler, config: dict, added_data=None):
     method = net_request_handler.command
     path_with_query = net_request_handler.path
     path_parsed = f'{urlparse(path_with_query).path}'
-    relative = path_relative_to(path_parsed, added_data)
+    relative = path_relative_to(path_parsed, event_data.get('added_data'))
 
     renderer = None
 

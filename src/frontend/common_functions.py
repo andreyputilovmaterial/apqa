@@ -89,8 +89,8 @@ def path_relative_to(path, base):
     """Return the part of ``path`` that sits below the ``base`` route prefix.
 
     Endpoint handlers are mounted at a route registered in ``src/endpoints.py``
-    and passed to the handler as ``added_data``. This helper lets a handler stay
-    agnostic of where it is mounted:
+    and receive that mount path as ``event_data['added_data']``. This helper lets
+    a handler stay agnostic of where it is mounted:
 
     - ``''`` when ``path`` equals ``base`` (the collection / the exact endpoint);
     - the remaining part, starting with ``/``, when ``path`` is below ``base``;

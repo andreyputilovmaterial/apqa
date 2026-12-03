@@ -4,7 +4,7 @@ import json
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_functionality(net_request_handler, config: dict, added_data=None):
+def handle_functionality(net_request_handler, event_data: dict, app_data: dict):
     """Grab-bag for miscellaneous endpoints that have no clearer home yet.
 
     Deliberately empty: every request that reaches ``/functionality`` (or below)
@@ -14,7 +14,7 @@ def handle_functionality(net_request_handler, config: dict, added_data=None):
     ``/tests``, or ``/health``, it can be mounted here.
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
+    WebResponse = app_data.get('iface').get('WebResponse')
     path_parsed = f'{urlparse(net_request_handler.path).path}'
 
     return WebResponse(

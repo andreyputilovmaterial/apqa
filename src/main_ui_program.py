@@ -31,7 +31,7 @@ if __package__:
     )
     from .helper_logger import setup_logging
 
-    from .endpoints import endpoints
+    from .endpoints import make_endpoints
     from .rule_runner import run_rule, run_rule_with_report
     from .cmdlets.meta import get_cmdlet_metadata
     from .user_settings import UserSettings
@@ -58,7 +58,7 @@ else:
     )
     from helper_logger import setup_logging
 
-    from endpoints import endpoints
+    from endpoints import make_endpoints
     from rule_runner import run_rule, run_rule_with_report
     from cmdlets.meta import get_cmdlet_metadata
     from user_settings import UserSettings
@@ -91,6 +91,53 @@ STDOUT_COLOR_GREEN = "\033[32m"
 
 
 
+
+
+
+def _log_webserve_event(logger, event_name, payload):
+    """Log a webserve event through the ``apqa`` logger.
+
+    webserve's built-in console logging is disabled (``config['logging']['to_stdout']``
+    is ``False``), so this listener re-implements the request/error/lifecycle
+    logging on the caller side from the events webserve emits.
+    """
+    payload = payload or {}
+    if event_name == 'request':
+        status = payload.get('status_code')
+        try:
+            status_int = int(status)
+        except (TypeError, ValueError):
+            status_int = None
+        if status_int is None:
+            status_text = f'{status}'
+        else:
+            if status_int >= 500:
+                color = STDOUT_COLOR_RED
+            elif status_int >= 400:
+                color = "\033[33m"  # yellow
+            elif status_int >= 300:
+                color = "\033[36m"  # cyan
+            else:
+                color = STDOUT_COLOR_GREEN
+            status_text = f'{color}[{status_int:03d}]{STDOUT_COLOR_RESET}'
+        logger.info(
+            f'{payload.get("remote_address")} - - '
+            f'[{payload.get("timestamp")}] {status_text} '
+            f'"{payload.get("request_line")}"'
+        )
+    elif event_name == 'error':
+        logger.error(
+            f'{STDOUT_COLOR_RED}Error:{STDOUT_COLOR_RESET}\n'
+            f'{payload.get("message")}\n'
+            f'{payload.get("traceback")}'
+        )
+    elif event_name == 'webserver_start':
+        logger.info(
+            f'{STDOUT_COLOR_GREEN}starting webserver at '
+            f'{payload.get("host")}:{payload.get("port")}{STDOUT_COLOR_RESET}'
+        )
+    elif event_name == 'webserver_stop':
+        logger.info(f'Stopped ({payload.get("reason")})')
 
 
 def get_help_pages():
@@ -221,7 +268,31 @@ def main(*argcs,**kwargs):
     }
     logger.info(f'CONFIG:\n{prettyprint_config(cfg_to_print_verify)}')
     logger.info('\n')
-    server = Webserver(config,is_threading=CONFIG_WEBSERVER_MULTITHREADED) # a wrapper around python http.server - no flask or django
+
+    # webserve now takes a single, purpose-scoped config dict (not the whole app
+    # config). Built-in stdout logging is off and re-implemented through events
+    # below; 503 error bodies are delivered for both handler and webserve-internal
+    # errors.
+    server_config = {
+        'http_host': config['http_host'],
+        'http_port': config['http_port'],
+        'is_threading': CONFIG_WEBSERVER_MULTITHREADED,
+        'logging': {
+            'to_stdout': False,
+            'to_event_queue': True,
+        },
+        'error': {
+            'show_handler_errors': True,
+            'show_any_errors': True,
+        },
+    }
+    server = Webserver(server_config) # a wrapper around python http.server - no flask or django
+
+    server.events.subscribe(
+        lambda event_name, payload: _log_webserve_event(logger, event_name, payload)
+    )
+
+    endpoints = make_endpoints(config)
     server.assign_handlers(endpoints)
     # print(f'{STDOUT_COLOR_GREEN}starting webserver at {config.get("http_address")}{STDOUT_COLOR_RESET}')
 

@@ -1,6 +1,5 @@
 """Tests for the backend liveness endpoint (/health)."""
 
-import functools
 import http.client
 import json
 import socket
@@ -37,7 +36,7 @@ def config():
 
 
 def call(config, method, path):
-    resp = handle_health(FakeRequest(method, path), config, added_data='/health')
+    resp = handle_health(FakeRequest(method, path), {'added_data': '/health'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp.status_code, data
 
@@ -68,12 +67,16 @@ def test_health_head_through_webserver_engine(config):
     server_config = {
         "http_host": "127.0.0.1",
         "http_port": port,
-        "iface": {"WebResponse": WebResponse},
+        "is_threading": True,
     }
-    srv = Webserver(server_config, is_threading=True)
-    srv.assign_handlers(
-        {"/health": functools.partial(handle_health, added_data="/health")}
-    )
+    srv = Webserver(server_config)
+
+    def health_handler(net_request_handler, event_data):
+        event_data = dict(event_data) if event_data else {}
+        event_data['added_data'] = '/health'
+        return handle_health(net_request_handler, event_data, app_data=config)
+
+    srv.assign_handlers({"/health": health_handler})
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
 

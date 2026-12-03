@@ -8,25 +8,25 @@ from .common_functions import JSONEncoder, path_relative_to
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_qcrule_run(net_request_handler, config: dict, added_data=None):
+def handle_qcrule_run(net_request_handler, event_data: dict, app_data: dict):
     """Run an arbitrary QC rule, dispatched from the ``/tests/run`` route.
 
     Requests (``<mount>`` = the route registered in ``src/endpoints.py`` and
-    passed via ``added_data``; the rule arrives as a JSON request body, nothing
-    in the path or query string):
+    folded into ``event_data['added_data']``; the rule arrives as a JSON request
+    body, nothing in the path or query string):
 
     - ``POST <mount>`` (JSON body: a rule dict) -> `run_rule_with_report` /
       `run_rule`: execute the rule, return ``{result, notes?}``. A cmdlet error
       returns HTTP 400 ``{error, traceback}`` (``error`` is the short message,
       ``traceback`` the full stack, which is also printed to the console).
 
-    Rule execution is delegated to ``config['iface']['run_rule_with_report']`` /
-    ``config['iface']['run_rule']`` (see ``src/rule_runner.py``).
+    Rule execution is delegated to ``app_data['iface']['run_rule_with_report']`` /
+    ``app_data['iface']['run_rule']`` (see ``src/rule_runner.py``).
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
-    run_rule = (config.get('iface') or {}).get('run_rule')
-    run_rule_with_report = (config.get('iface') or {}).get('run_rule_with_report')
+    WebResponse = app_data.get('iface').get('WebResponse')
+    run_rule = (app_data.get('iface') or {}).get('run_rule')
+    run_rule_with_report = (app_data.get('iface') or {}).get('run_rule_with_report')
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -39,7 +39,7 @@ def handle_qcrule_run(net_request_handler, config: dict, added_data=None):
     method = net_request_handler.command
     path = f'{urlparse(net_request_handler.path).path}'
 
-    if path_relative_to(path, added_data) != '' or method != 'POST':
+    if path_relative_to(path, event_data.get('added_data')) != '' or method != 'POST':
         return json_response(
             405, {'error': f'renderer for {method} {path} is not recognized'}
         )

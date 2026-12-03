@@ -6,20 +6,21 @@ from ..common_functions import JSONEncoder, path_relative_to
 
 
 # net_request_handler is derived from BaseHTTPRequestHandler (python's http.server).
-def handle_project_crud(net_request_handler, config: dict, added_data=None):
+def handle_project_crud(net_request_handler, event_data: dict, app_data: dict):
     """Project metadata, dispatched from the ``/qc/project`` route.
 
     Requests (``<mount>`` = the route registered in ``src/endpoints.py`` and
-    passed via ``added_data``; no path ids and no query/GET params):
+    folded into ``event_data['added_data']``; no path ids and no query/GET
+    params):
 
     - ``GET <mount>`` -> `handle_get_project`: return the project record + resource path.
     - ``PUT <mount>`` (JSON body: project fields) -> `handle_update_project`: update the project.
 
-    Persistence is delegated to ``config['iface']['db_file']`` (see ``src/db_processors``).
+    Persistence is delegated to ``app_data['iface']['db_file']`` (see ``src/db_processors``).
     """
 
-    WebResponse = config.get('iface').get('WebResponse')
-    db_file = config.get('iface').get('db_file')  # a DBFile instance with CRUD methods
+    WebResponse = app_data.get('iface').get('WebResponse')
+    db_file = app_data.get('iface').get('db_file')  # a DBFile instance with CRUD methods
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -67,7 +68,7 @@ def handle_project_crud(net_request_handler, config: dict, added_data=None):
 
     renderer = None
 
-    if path_relative_to(path_parsed, added_data) == '':
+    if path_relative_to(path_parsed, event_data.get('added_data')) == '':
         if method == 'GET':
             renderer = handle_get_project
         elif method == 'PUT':

@@ -323,7 +323,7 @@ def test_normalize_permissions():
 
 
 def test_endpoint_returns_metadata(config):
-    resp = handle_cmdlets(FakeRequest('GET', '/cmdlets/metadata'), config, added_data='/cmdlets')
+    resp = handle_cmdlets(FakeRequest('GET', '/cmdlets/metadata'), {'added_data': '/cmdlets'}, config)
     assert resp.status_code == 200
     data = json.loads(resp.body)
     assert set(data) == {'cmdlets', 'ops'}
@@ -332,5 +332,5 @@ def test_endpoint_returns_metadata(config):
 
 def test_endpoint_metadata_unavailable():
     config = {'iface': {'WebResponse': WebResponse}}
-    resp = handle_cmdlets(FakeRequest('GET', '/cmdlets/metadata'), config, added_data='/cmdlets')
+    resp = handle_cmdlets(FakeRequest('GET', '/cmdlets/metadata'), {'added_data': '/cmdlets'}, config)
     assert resp.status_code == 404

@@ -43,7 +43,7 @@ def call(config, method, path, body=None):
         raw = json.dumps(body).encode('utf-8')
     else:
         raw = body
-    resp = handle_group_crud(FakeRequest(method, path, raw), config, added_data='/qc/groups')
+    resp = handle_group_crud(FakeRequest(method, path, raw), {'added_data': '/qc/groups'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp.status_code, data
 
