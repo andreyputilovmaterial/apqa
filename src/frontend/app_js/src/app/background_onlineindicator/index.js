@@ -9,14 +9,14 @@ import { ref, onMounted, onUnmounted } from 'vue';
 // frontend was loaded against, i.e. the value a path change is compared to.
 const PROJECT_PATH_SELECTOR = '.apqaui-html-page-project-path';
 const HEALTH_URL = '/health';
-const PROJECT_URL = '/qc/project';
+const PROJECT_PATH_HEADER = 'X-Apqa-Project-Path';
 const POLL_INTERVAL_MS = 5000;
 
 // Full-screen overlay that shouts out loudly when the backend can no longer be
 // trusted to be serving the project this page was loaded for:
 //   - grey "Backend is offline" panel when /health no longer answers 200
 //   - red "project file has changed" panel (with a reload link) when the path
-//     returned by GET /qc/project differs from the path captured on load.
+//     served in the /health response header differs from the path captured on load.
 // Mirrors the look of gitgui's background_onlineindicator.
 const OnlineMonitor = {
   template: `
@@ -72,25 +72,27 @@ const OnlineMonitor = {
       if (inFlight) return;
       inFlight = true;
       try {
-        // Liveness: /health answers 200 to HEAD while the backend is up.
+        // Liveness + project identity in one request: /health answers 200 to
+        // HEAD while the backend is up, and carries the served project path in
+        // a response header so a change can be detected without a second poll.
         try {
           const response = await fetch(HEALTH_URL, { method: 'HEAD' });
           isOnline.value = response.ok;
-        } catch {
-          isOnline.value = false;
-        }
-
-        // Project identity: compare the path served by the backend to the one
-        // captured when the page was loaded.
-        try {
-          const response = await fetch(PROJECT_URL);
           if (!response.ok) return;
-          const payload = await response.json();
-          const path = (payload && payload.path) ? payload.path : '';
+          const encoded = response.headers.get(PROJECT_PATH_HEADER) || '';
+          if (!encoded) return;
+          let path;
+          try {
+            path = decodeURIComponent(encoded);
+          } catch {
+            // Defensive: our backend always percent-encodes, so this branch
+            // should be unreachable; treat a malformed value as the raw text.
+            path = encoded;
+          }
           if (!path) return;
           if (!initialProjectPath.value) {
             // Vite dev server: the header path is empty at mount, so capture the
-            // authoritative path from the first successful project fetch.
+            // authoritative path from the first successful health response.
             initialProjectPath.value = path;
           }
           currentProjectPath.value = path;
@@ -98,8 +100,7 @@ const OnlineMonitor = {
             currentProjectPath.value !== initialProjectPath.value
           );
         } catch {
-          // A failing project fetch while /health also fails is already covered
-          // by the grey offline panel; nothing to flag here.
+          isOnline.value = false;
         }
       } finally {
         inFlight = false;

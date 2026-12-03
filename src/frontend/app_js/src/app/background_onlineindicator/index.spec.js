@@ -5,9 +5,23 @@ import { mount, flushPromises } from '@vue/test-utils';
 import OnlineMonitor from './index.js';
 
 const POLL_INTERVAL_MS = 5000;
+const PROJECT_PATH_HEADER = 'X-Apqa-Project-Path';
 
 function seedHeaderDom(path) {
   document.body.innerHTML = `<div class="apqaui-html-page-project-path">${path || ''}</div>`;
+}
+
+function healthResponse({ ok, projectPath }) {
+  return {
+    ok,
+    headers: {
+      get: (name) => (
+        name.toLowerCase() === PROJECT_PATH_HEADER.toLowerCase()
+          ? encodeURIComponent(projectPath)
+          : null
+      ),
+    },
+  };
 }
 
 function stubFetch({ healthOk, projectPath }) {
@@ -15,14 +29,7 @@ function stubFetch({ healthOk, projectPath }) {
     'fetch',
     vi.fn((url) => {
       if (url === '/health') {
-        return Promise.resolve({ ok: healthOk });
-      }
-      if (url === '/qc/project') {
-        if (projectPath instanceof Error) return Promise.reject(projectPath);
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ path: projectPath }),
-        });
+        return Promise.resolve(healthResponse({ ok: healthOk, projectPath }));
       }
       return Promise.reject(new Error(`unexpected url ${url}`));
     }),
@@ -80,22 +87,16 @@ describe('OnlineMonitor', () => {
     expect(wrapper.find('.config-paths-mismatch-failure').exists()).toBe(false);
   });
 
-  it('captures the path from the first project fetch in dev mode and detects a later change', async () => {
+  it('captures the path from the first health response in dev mode and detects a later change', async () => {
     // Vite dev server: the header path element is empty at mount, so the path
-    // must be captured from the first successful /qc/project response.
+    // must be captured from the first successful /health response header.
     seedHeaderDom('');
 
     let current = '/tmp/projects.yaml';
     vi.stubGlobal(
       'fetch',
       vi.fn((url) => {
-        if (url === '/health') return Promise.resolve({ ok: true });
-        if (url === '/qc/project') {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ path: current }),
-          });
-        }
+        if (url === '/health') return Promise.resolve(healthResponse({ ok: true, projectPath: current }));
         return Promise.reject(new Error(`unexpected url ${url}`));
       }),
     );
@@ -111,5 +112,17 @@ describe('OnlineMonitor', () => {
 
     expect(wrapper.find('.apqa-online-monitor').classes()).not.toContain('online');
     expect(wrapper.find('.config-paths-mismatch-failure').exists()).toBe(true);
+  });
+
+  it('decodes a percent-encoded non-ASCII path from the header', async () => {
+    const path = '/tmp/projéct ünïcode.yaml';
+    seedHeaderDom(path);
+    stubFetch({ healthOk: true, projectPath: path });
+
+    const wrapper = mount(OnlineMonitor);
+    await flushPromises();
+
+    expect(wrapper.find('.apqa-online-monitor').classes()).toContain('online');
+    expect(wrapper.find('.config-paths-mismatch-failure').exists()).toBe(false);
   });
 });

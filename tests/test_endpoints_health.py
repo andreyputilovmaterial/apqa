@@ -6,6 +6,7 @@ import socket
 import sys
 import threading
 from pathlib import Path
+from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -39,6 +40,11 @@ def call(config, method, path):
     resp = handle_health(FakeRequest(method, path), {'added_data': '/health'}, config)
     data = json.loads(resp.body) if resp.body else None
     return resp.status_code, data
+
+
+def headers_of(config, method, path):
+    resp = handle_health(FakeRequest(method, path), {'added_data': '/health'}, config)
+    return {name.lower(): value for name, value in (resp.headers or [])}
 
 
 def test_health_get_returns_ok(config):
@@ -99,6 +105,20 @@ def test_health_head_through_webserver_engine(config):
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_health_get_includes_percent_encoded_project_path_header():
+    path = '/tmp/projéct ünïcode.yaml'
+    config = {'db_file': path, 'iface': {'WebResponse': WebResponse}}
+    headers = headers_of(config, 'GET', '/health')
+    assert unquote(headers.get('x-apqa-project-path')) == path
+
+
+def test_health_head_includes_project_path_header():
+    path = '/tmp/projects.yaml'
+    config = {'db_file': path, 'iface': {'WebResponse': WebResponse}}
+    headers = headers_of(config, 'HEAD', '/health')
+    assert unquote(headers.get('x-apqa-project-path')) == path
 
 
 def test_health_unknown_method(config):
