@@ -657,11 +657,22 @@ a valid `text` field name (Python `d[''] = 3` works) — and only an unset
 ## Folder aliases
 
 A folder (group) may define aliases: `{ name, chain }` entries where `chain` is a
-cmdlet chain whose output is the alias value. Aliases are resolved once per
-folder at run time and inherited by sub-folders (like a `with` statement). A rule
-inside the folder references an alias by name wherever an argument value is
-expected; the name is replaced by the resolved value — any scalar or compound
-value a cmdlet can return — rather than a plain path.
+cmdlet chain whose output is the alias value. Aliases are inherited by sub-folders
+(like a `with` statement): a rule inside a folder can see the aliases of every
+ancestor folder, and the innermost definition wins.
+
+A rule references an alias with the **`use-alias`** source cmdlet (short view
+`@aliasname`), which emits the alias value — any scalar or compound value a
+cmdlet can return, including `sysmissing`. `use-alias` can be the first cmdlet in
+a chain (it produces a value with no piped input), so an alias can replace a
+source reader, not just an argument value.
+
+Aliases are resolved **lazily** — the first time a rule actually uses one — and
+the result is cached under `(defining folder id, name)`, so every rule in the
+folder (and its sub-folders) shares one value, and two sibling folders may define
+an alias with the same name without colliding. An alias chain's own `use-alias`
+references resolve against the *defining* folder's ancestors (lexical scoping),
+so a chain of aliases runs outermost-first as needed.
 
 ## Remaining to implement
 

@@ -25,6 +25,11 @@ def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
 
     WebResponse = app_data.get('iface').get('WebResponse')
     db_file = app_data.get('iface').get('db_file')  # a DBFile instance with CRUD methods
+    alias_cache = (app_data.get('iface') or {}).get('alias_cache')
+
+    def invalidate_alias_cache():
+        if alias_cache is not None and hasattr(alias_cache, 'invalidate'):
+            alias_cache.invalidate()
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -64,6 +69,7 @@ def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
         except ValueError as e:
             return json_response(400, {'error': f'{e}'})
         db_file.save()
+        invalidate_alias_cache()
         return json_response(201, {'group': group.to_dict()})
 
     def handle_get_group(group_id):
@@ -85,6 +91,7 @@ def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
         except ValueError as e:
             return json_response(400, {'error': f'{e}'})
         db_file.save()
+        invalidate_alias_cache()
         return json_response(200, {'group': group.to_dict()})
 
     def handle_delete_group(group_id):
@@ -95,6 +102,7 @@ def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
         except ValueError as e:
             return json_response(409, {'error': f'{e}'})
         db_file.save()
+        invalidate_alias_cache()
         return json_response(200, {'group': deleted.to_dict()})
 
     def handle_rename_group(group_id):
@@ -111,6 +119,7 @@ def handle_group_crud(net_request_handler, event_data: dict, app_data: dict):
         except ValueError as e:
             return json_response(400, {'error': f'{e}'})
         db_file.save()
+        invalidate_alias_cache()
         return json_response(200, {'group': group.to_dict()})
 
     # ---- routing ------------------------------------------------------------

@@ -27,6 +27,7 @@ def handle_qcrule_run(net_request_handler, event_data: dict, app_data: dict):
     WebResponse = app_data.get('iface').get('WebResponse')
     run_rule = (app_data.get('iface') or {}).get('run_rule')
     run_rule_with_report = (app_data.get('iface') or {}).get('run_rule_with_report')
+    alias_cache = (app_data.get('iface') or {}).get('alias_cache')
 
     def json_response(status_code, data, headers=None):
         return WebResponse(
@@ -61,12 +62,12 @@ def handle_qcrule_run(net_request_handler, event_data: dict, app_data: dict):
 
     try:
         if callable(run_rule_with_report):
-            result, notes = run_rule_with_report(payload)
+            result, notes = run_rule_with_report(payload, aliases=alias_cache)
             data = {'result': bool(result)}
             if notes:
                 data['notes'] = notes
             return json_response(200, data)
-        result = run_rule(payload)
+        result = run_rule(payload, aliases=alias_cache)
     except Exception as e:
         traceback_text = ''.join(traceback.format_exception(e))
         # A failed rule is a normal QC outcome (not an unhandled crash), so this

@@ -1,4 +1,4 @@
-"""Tests for folder (group) alias substitution and resolution (load_cases)."""
+"""Tests for folder (group) alias resolution — lazy, scoped, cached."""
 
 import sys
 from pathlib import Path
@@ -7,46 +7,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.group_aliases import AliasScopeResolver, substitute
-from src.tstsuite import load_cases
+import pytest
 
+from src.group_aliases import AliasCache, AliasResolver
+from src.rule_runner import run_rule_with_report
+from src.tstsuite import load, load_cases, run_tst_case
 
-def test_substitute_replaces_alias_strings():
-    scope = {'survey_mdd': {'fields': {}}, 'processed_data': [1, 2]}
-    chain = [
-        {'cmdlet': 'select-property', 'args': {'source': 'survey_mdd', 'name': 'x'}},
-        {'cmdlet': 'literal', 'args': {'value': 'processed_data'}},
-    ]
-    out = substitute(chain, scope)
-    assert out[0]['args']['source'] == {'fields': {}}
-    assert out[0]['args']['name'] == 'x'
-    assert out[1]['args']['value'] == [1, 2]
-
-
-def test_substitute_skips_cmdlet_names():
-    scope = {'count': 'SHOULD_NOT_APPLY'}
-    out = substitute([{'cmdlet': 'count', 'args': {}}], scope)
-    assert out[0]['cmdlet'] == 'count'
-
-
-def test_substitute_leaves_unknown_strings():
-    assert substitute(['plain'], {}) == ['plain']
-
-
-def test_substitute_recurses_into_nested_structures():
-    scope = {'A': 1}
-    value = {
-        'block': {'field': 'A'},
-        'list': ['A', {'cmdlet': 'A', 'args': {'x': 'A'}}],
-    }
-    out = substitute(value, scope)
-    assert out['block']['field'] == 1
-    assert out['list'][0] == 1
-    assert out['list'][1]['cmdlet'] == 'A'
-    assert out['list'][1]['args']['x'] == 1
-
-
-# ---- AliasScopeResolver ------------------------------------------------------
 
 class _Group:
     def __init__(self, name, parent='', aliases=None):
@@ -60,17 +26,30 @@ def _literal_alias(name, value):
     return {'name': name, 'chain': [{'cmdlet': 'literal', 'args': {'value': value}}]}
 
 
-def test_resolver_resolves_once_and_inherits_from_parent():
+def _use_alias(name):
+    return {'cmdlet': 'use-alias', 'args': {'name': name}}
+
+
+def _literal(value):
+    return {'cmdlet': 'literal', 'args': {'value': value}}
+
+
+# ---- AliasResolver ----------------------------------------------------------
+
+def test_resolver_resolves_lazily_and_caches():
+    resolver = AliasResolver([_Group('Root', '', [_literal_alias('a', 1)])])
+    first = resolver.resolve('Root', 'a')
+    assert first == 1
+    assert resolver.resolve('Root', 'a') is first
+
+
+def test_resolver_child_inherits_parent_alias():
     groups = [
         _Group('Root', '', [_literal_alias('a', 1)]),
-        _Group('Child', 'Root', [_literal_alias('b', 2)]),
+        _Group('Child', 'Root'),
     ]
-    resolver = AliasScopeResolver(groups)
-
-    scope = resolver.scope_for('Child')
-    assert scope == {'a': 1, 'b': 2}
-    # Resolved once per group (the cache returns the same scope object).
-    assert resolver.scope_for('Child') is scope
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('Child', 'a') == 1
 
 
 def test_resolver_child_shadows_parent_alias():
@@ -78,16 +57,101 @@ def test_resolver_child_shadows_parent_alias():
         _Group('Root', '', [_literal_alias('x', 1)]),
         _Group('Child', 'Root', [_literal_alias('x', 2)]),
     ]
-    resolver = AliasScopeResolver(groups)
-    assert resolver.scope_for('Child') == {'x': 2}
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('Child', 'x') == 2
+    assert resolver.resolve('Root', 'x') == 1
 
 
-def test_resolver_unknown_group_returns_empty_scope():
-    resolver = AliasScopeResolver([_Group('Root')])
-    assert resolver.scope_for('Ghost') == {}
+def test_resolver_sibling_aliases_do_not_collide():
+    groups = [
+        _Group('Root', '', [_literal_alias('x', 0)]),
+        _Group('A', 'Root', [_literal_alias('x', 1)]),
+        _Group('B', 'Root', [_literal_alias('x', 2)]),
+    ]
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('A', 'x') == 1
+    assert resolver.resolve('B', 'x') == 2
+    assert resolver.resolve('Root', 'x') == 0
 
 
-# ---- load_cases end-to-end ---------------------------------------------------
+def test_resolver_shares_parent_alias_value_across_descendants():
+    groups = [
+        _Group('Root', '', [_literal_alias('x', [1, 2, 3])]),
+        _Group('A', 'Root'),
+        _Group('B', 'Root'),
+    ]
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('A', 'x') is resolver.resolve('B', 'x')
+
+
+def test_resolver_alias_visible_to_descendants_only():
+    groups = [
+        _Group('Root', '', [_literal_alias('root_alias', 1)]),
+        _Group('Child', 'Root', [_literal_alias('child_alias', 2)]),
+    ]
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('Child', 'root_alias') == 1
+    with pytest.raises(ValueError):
+        resolver.resolve('Root', 'child_alias')
+
+
+def test_resolver_unknown_group_or_alias_raises():
+    resolver = AliasResolver([_Group('Root', '', [_literal_alias('a', 1)])])
+    with pytest.raises(ValueError):
+        resolver.resolve('Ghost', 'a')
+    with pytest.raises(ValueError):
+        resolver.resolve('Root', 'missing')
+
+
+def test_resolver_nested_use_alias_resolves_lexically():
+    groups = [
+        _Group('Root', '', [_literal_alias('x', 42)]),
+        _Group('Child', 'Root', [{'name': 'y', 'chain': [_use_alias('x')]}]),
+    ]
+    resolver = AliasResolver(groups)
+    assert resolver.resolve('Child', 'y') == 42
+
+
+def test_resolver_cycle_raises():
+    groups = [
+        _Group('Root', '', [
+            {'name': 'a', 'chain': [_use_alias('b')]},
+            {'name': 'b', 'chain': [_use_alias('a')]},
+        ]),
+    ]
+    resolver = AliasResolver(groups)
+    with pytest.raises(Exception, match='cycle'):
+        resolver.resolve('Root', 'a')
+
+
+# ---- run_rule_with_report + aliases ----------------------------------------
+
+def test_run_rule_with_report_resolves_use_alias():
+    groups = [_Group('Root', '', [_literal_alias('expected', 42)])]
+    resolver = AliasResolver(groups)
+    rule = {
+        'group': 'Root',
+        'left': [_use_alias('expected')],
+        'op': 'cmp-eq',
+        'right': [_literal(42)],
+    }
+    assert run_rule_with_report(rule, aliases=resolver)[0] is True
+
+
+def test_run_rule_with_report_use_alias_outside_scope_raises():
+    rule = {
+        'group': '',
+        'left': [_use_alias('expected')],
+        'op': 'cmp-eq',
+        'right': [_literal(42)],
+    }
+    with pytest.raises(Exception):
+        run_rule_with_report(rule, aliases=AliasResolver(
+            [_Group('Root', '', [_literal_alias('expected', 42)])]
+        ))
+
+
+# ---- load / load_cases ------------------------------------------------------
 
 YAML = """\
 groups:
@@ -113,9 +177,9 @@ rules:
     group: Data
     op: cmp-eq
     left:
-      - cmdlet: literal
+      - cmdlet: use-alias
         args:
-          value: expected
+          name: expected
     right:
       - cmdlet: literal
         args:
@@ -123,24 +187,56 @@ rules:
 """
 
 
-def test_load_cases_resolves_aliases_for_grouped_rules(tmp_path):
+def test_load_returns_rules_and_resolver(tmp_path):
+    db_file = tmp_path / 'project.yaml'
+    db_file.write_text(YAML, encoding='utf-8')
+
+    rules, resolver = load(str(db_file))
+    by_name = {rule.name: rule for rule in rules}
+    assert set(by_name) == {'ungrouped', 'grouped'}
+    # `Data`'s technical id is the slug `data` (ids are auto-generated from names).
+    assert resolver.resolve('data', 'expected') == 42
+
+
+def test_load_cases_yields_flat_rule_list_without_substitution(tmp_path):
     db_file = tmp_path / 'project.yaml'
     db_file.write_text(YAML, encoding='utf-8')
 
     cases = list(load_cases(str(db_file)))
     by_name = {case.name: case for case in cases}
 
-    # Ungrouped rules are untouched: `expected` stays a literal string.
+    # A string arg equal to an alias name is now a plain literal — no inlining.
     assert by_name['ungrouped'].left[0]['args']['value'] == 'expected'
-
-    # Grouped rules have `expected` resolved to the alias value.
-    assert by_name['grouped'].left[0]['args']['value'] == 42
-    assert by_name['grouped'].right[0]['args']['value'] == 42
+    # The grouped rule still carries the explicit use-alias cmdlet.
+    assert by_name['grouped'].left[0]['cmdlet'] == 'use-alias'
 
 
-def test_load_cases_runs_grouped_rule_with_alias(tmp_path):
+def test_run_tst_case_with_aliases(tmp_path):
     db_file = tmp_path / 'project.yaml'
     db_file.write_text(YAML, encoding='utf-8')
 
-    grouped = next(c for c in load_cases(str(db_file)) if c.name == 'grouped')
-    assert grouped.run() is True
+    rules, resolver = load(str(db_file))
+    grouped = next(r for r in rules if r.name == 'grouped')
+    assert run_tst_case(grouped, aliases=resolver) is None
+
+
+# ---- AliasCache -------------------------------------------------------------
+
+class _DbFile:
+    def __init__(self, groups):
+        self._groups = groups
+
+    def list_groups(self):
+        return list(self._groups)
+
+
+def test_alias_cache_resolves_and_invalidates():
+    groups = [_Group('Root', '', [_literal_alias('x', 1)])]
+    cache = AliasCache(_DbFile(groups))
+    assert cache.resolve('Root', 'x') == 1
+
+    # Mutate the folder's aliases and invalidate: the next resolve sees the
+    # new value instead of a stale cached one.
+    groups[0].aliases = [_literal_alias('x', 2)]
+    cache.invalidate()
+    assert cache.resolve('Root', 'x') == 2

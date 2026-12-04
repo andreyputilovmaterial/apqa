@@ -62,6 +62,7 @@ def test_source_readers_are_marked_as_sources():
     assert kinds['get-filesystem-obj-info'] == 'source'
     assert kinds['literal'] == 'source'
     assert kinds['literal-from-json'] == 'source'
+    assert kinds['use-alias'] == 'source'
     # Processors cannot be the first cmdlet in a chain.
     assert kinds['as-date'] == 'processor'
     assert kinds['count'] == 'processor'
@@ -269,6 +270,18 @@ def test_literal_from_json_value_arg_is_text():
     value_args = {a['name']: a for a in meta['literal-from-json']['args']}
     assert value_args['value']['type'] == 'text'
     assert value_args['value']['required'] is True
+
+
+def test_use_alias_metadata():
+    meta = {c['name']: c for c in get_cmdlet_metadata()['cmdlets']}
+    use_alias = meta['use-alias']
+    assert use_alias['kind'] == 'source'
+    args = {a['name']: a for a in use_alias['args']}
+    assert args['name']['type'] == 'text'
+    assert args['name']['required'] is True
+    # Short view renders `@aliasname`.
+    assert use_alias['compact'] == [{'text': '@'}, {'arg': 'name'}]
+    assert use_alias['full'] == [{'text': '@'}, {'arg': 'name'}]
 
 
 def test_comparison_op_compact_symbols():

@@ -4,8 +4,7 @@ import os
 from collections.abc import Iterable
 
 from .db_processors import DBFile
-from .db_processors.rule_base import Rule
-from .group_aliases import AliasScopeResolver, substitute
+from .group_aliases import AliasResolver
 from .rule_runner import run_rule_with_report
 from .cmdlets.diagnostic import format_notes
 
@@ -22,7 +21,13 @@ def read_resource_path_from_env():
     return db_file
 
 
-def load_cases(resource_path=None) -> Iterable:
+def load(resource_path=None):
+    """Load the project and return ``(rules, alias_resolver)``.
+
+    The alias resolver is built once and shared by every rule in the run, so a
+    folder alias is resolved (and cached) on first use and reused by every rule
+    that references it.
+    """
     if resource_path is None:
         resource_path = read_resource_path_from_env()
     if not resource_path:
@@ -32,29 +37,19 @@ def load_cases(resource_path=None) -> Iterable:
     except Exception as e:
         raise RuntimeError(f'db_file: can\'t load file: {resource_path}: {e}') from e
 
-    groups = dbfile.list_groups()
-    resolver = AliasScopeResolver(groups)
-    group_ids = {group.id for group in groups}
-
-    for rule in dbfile.list_rules():
-        if rule.group in group_ids:
-            yield _rule_with_scope(rule, resolver.scope_for(rule.group))
-        else:
-            yield rule
+    resolver = AliasResolver(dbfile.list_groups())
+    return list(dbfile.list_rules()), resolver
 
 
-def _rule_with_scope(rule, scope):
-    """Return a copy of ``rule`` with folder aliases resolved into its chains."""
-    if not scope:
-        return rule
-    substituted = Rule.from_dict(rule.to_dict())
-    substituted.left = substitute(rule.left, scope)
-    substituted.right = substitute(rule.right, scope)
-    return substituted
+def load_cases(resource_path=None) -> Iterable:
+    """Yield every rule as a flat, one-entry-per-rule list."""
+    rules, _resolver = load(resource_path)
+    for rule in rules:
+        yield rule
 
 
-def run_tst_case(rule):
-    result, notes = run_rule_with_report(rule)
+def run_tst_case(rule, aliases=None):
+    result, notes = run_rule_with_report(rule, aliases=aliases)
     if result is not True:
         details = format_notes(notes)
         message = f'QC rule failed: {rule.name} [{rule.id}] (result: {result})'
@@ -93,5 +88,11 @@ def pytest_param_for(rule):
 def load_case_params(resource_path=None) -> Iterable:
     for rule in load_cases(resource_path):
         yield pytest_param_for(rule)
+
+
+def load_program(resource_path=None):
+    """Return ``(pytest_params, alias_resolver)`` for the bundle entry point."""
+    rules, resolver = load(resource_path)
+    return [pytest_param_for(rule) for rule in rules], resolver
 
 

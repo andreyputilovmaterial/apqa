@@ -129,3 +129,31 @@ def test_runner_missing_in_config():
     config['iface'].pop('run_rule')
     status, data = call(config, 'POST', '/tests/run', {'left': [], 'op': 'cmp-eq', 'right': []})
     assert status == 404
+
+
+def test_run_resolves_folder_alias():
+    from src.group_aliases import AliasResolver
+
+    class _Group:
+        def __init__(self, name, parent='', aliases=None):
+            self.id = name
+            self.parent = parent
+            self.aliases = aliases or []
+
+    alias_cache = AliasResolver([
+        _Group('Data', '', [
+            {'name': 'expected', 'chain': [_literal(42)]},
+        ]),
+    ])
+    config = make_config_with_report()
+    config['iface']['alias_cache'] = alias_cache
+
+    rule = {
+        'group': 'Data',
+        'left': [{'cmdlet': 'use-alias', 'args': {'name': 'expected'}}],
+        'op': 'cmp-eq',
+        'right': [_literal(42)],
+    }
+    status, data = call(config, 'POST', '/tests/run', rule)
+    assert status == 200
+    assert data == {'result': True}

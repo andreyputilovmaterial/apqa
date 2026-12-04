@@ -8,7 +8,12 @@ This sections is to capture everything that comes to mind that should ideally be
 
 - Library of typical patterns - already predefined chain of cmdlets, where the user must only add missing defs, like path to input file
 
-- Finally, develop the pattern for "aliases"
+- (done) Develop the pattern for "aliases": a folder defines an alias as a
+  cmdlet-chain value; a rule references it with the `use-alias` source cmdlet
+  (short view `@name`). Aliases are resolved lazily and cached per (defining
+  folder id, name), inherited by sub-folders with innermost-wins shadowing, and
+  threaded through both the UI run endpoint and the pytest bundle via a shared
+  resolver.
 
 - Buttons to add a new rule within folder, duplicate a rule...
 
@@ -39,10 +44,17 @@ This sections is to capture everything that comes to mind that should ideally be
 - (fully resolved) highlight unrecognized cmdlets differently: a rule whose chain references a cmdlet/op name not registered in the current environment is deliberately *not* marked "unfinished" (the name is a value, not `sysmissing`), so it fails at run time instead. (Done: added a derived `invalid` mark — `qcrules_list/grouping.js` `isInvalid`/`ruleInvalidProblems` flags unknown cmdlet names (recursively into nested chains, plus non-`{cmdlet,args}` steps) and unknown comparison-op names; it renders as a badge with a `title` tooltip, a grey helper note under the rule's name, and a pale-pink entry highlight distinct from `unfinished`.)
 - Review list of "source reader" type cmdlets. First I was surprised "logical-and" and "logical-or" are listed as available, then I realized it really makes sense. But need a solid decision if "logical-and", "logical-or" and similar can be first in a chain.
 - (fully resolved) Review possible ways to clean up "create new qc rule" dialog - too many fields, should be shown less by default, so that user is more focused. (Done: the create and edit QC rule forms now group their fields into three unlabeled sections — QC rule ID/name/comment, left/comparison/right, tags/markers — and the technical id ("QC rule ID") is shown collapsed as a one-line dark-grey value with a double-arrow toggle that expands into the editable/read-only input; it always sits above the name and auto-updates from the name on create.)
-- `src/tstsuite.py` - review when aliases are run. When test are collectied? When module is loaded?
-- QC rules - ensure alias can also be used instead of source read cmdlet, not just as a value for args.
-- Decide the alias substitution - if we substitute every string with exact matches, or require special char, or make more structural syntax for this.
-- We currently have the run-rule endpoint that receives a rule in json - review how would it work with aliases and what should we do to implement alias substitution.
+- (done) `src/tstsuite.py` alias timing: aliases no longer run at pytest
+  collection. A single `AliasResolver` is built per run and passed to every
+  `run_tst_case`, so an alias is resolved lazily on first use and cached for the
+  rest of the run.
+- (done) Alias as a source reader: `use-alias` is a `source` cmdlet, so it can
+  be the first step in a chain, not just an argument value.
+- (done) Alias reference syntax: replaced string substitution with the explicit
+  `use-alias` cmdlet (short view `@name`), so a literal string can never collide
+  with an alias name.
+- (done) Run-rule endpoint + aliases: `POST /tests/run` resolves the rule's
+  folder scope through the session's alias cache and passes it to the runner.
 - Continue implementation - edit qc rule, test run the qc rule, delete/rename/move rules, etc... (creating a rule via the modal form is now done; the rest of the CRUD UI — edit/run/delete/rename/move — is still pending)
 - (some steps are taken, maybe can mark as resolved - please take a second look) Reconsider the name and common prefix for text-formatting (markup-to-text) cmdlets. (Done: the family prefix is now `transform-` — `format-strip-html` became `transform-strip-html`, and the new regex-replace cmdlet is `transform-text-regex`.)
 - (partaially - started) Implement exact cmdlets and providers - that read Excel, CSV, SPSS, retrieve rows, object fields, etc...

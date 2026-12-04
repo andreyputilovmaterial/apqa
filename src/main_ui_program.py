@@ -33,6 +33,7 @@ if __package__:
 
     from .endpoints import make_endpoints
     from .rule_runner import run_rule, run_rule_with_report
+    from .group_aliases import AliasCache
     from .cmdlets.meta import get_cmdlet_metadata
     from .user_settings import UserSettings
 else:
@@ -60,6 +61,7 @@ else:
 
     from endpoints import make_endpoints
     from rule_runner import run_rule, run_rule_with_report
+    from group_aliases import AliasCache
     from cmdlets.meta import get_cmdlet_metadata
     from user_settings import UserSettings
 
@@ -196,11 +198,11 @@ def main(*argcs,**kwargs):
     # globally, to the project, or to a user x project combination.
     user_settings = UserSettings()
 
-    def run_rule_for_session(rule):
-        return run_rule(rule, settings=user_settings)
+    def run_rule_for_session(rule, aliases=None):
+        return run_rule(rule, settings=user_settings, aliases=aliases)
 
-    def run_rule_with_report_for_session(rule):
-        return run_rule_with_report(rule, settings=user_settings)
+    def run_rule_with_report_for_session(rule, aliases=None):
+        return run_rule_with_report(rule, settings=user_settings, aliases=aliases)
 
     config = {
         'time_start': time_start,
@@ -250,6 +252,7 @@ def main(*argcs,**kwargs):
         # as db_file.resource_path.
         config['db_file'] = str(db_file_instance.resource_path)
         config['iface']['db_file'] = db_file_instance
+        config['iface']['alias_cache'] = AliasCache(db_file_instance)
     else:
         raise Exception('db_file not specified')
 

@@ -5,14 +5,15 @@ from src import tstsuite
 
 tst_load_error = None
 tst_cases = []
+tst_aliases = None
 try:
-    tst_cases = [ t for t in tstsuite.load_case_params() ]
+    tst_cases, tst_aliases = tstsuite.load_program()
 except Exception as e:
     tst_load_error = e
 
 @pytest.mark.parametrize('case', tst_cases)
 def test_run_case(case):
-    return tstsuite.run_tst_case(case)
+    return tstsuite.run_tst_case(case, aliases=tst_aliases)
 
 
 # When the bundle is imported (pytest), fail early if the rules could not be

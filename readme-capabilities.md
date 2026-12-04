@@ -39,6 +39,8 @@ Commands that bring your data into the rule — the first command in a chain.
 - **`literal`** — a fixed value (a number, text, true/false, a path, a date, or
   a list) you type directly into a rule.
 - **`literal-from-json`** — build a value from a JSON string you type in.
+- **`use-alias`** — use a value defined by an enclosing folder (an *alias*).
+  Give the alias `name`; it shows as `@name`.
 
 ## Transformations/modifications (`transform-*`)
 
